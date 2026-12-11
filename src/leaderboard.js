@@ -1,0 +1,6 @@
+import {collection,query,where,orderBy,limit,onSnapshot,getDoc,doc,getCountFromServer,runTransaction,serverTimestamp} from 'firebase/firestore';
+import {db,checkToken} from './firebase.js';
+export function watchRanking(onData,onError){return onSnapshot(query(collection(db,'players'),where('bestScore','>',0),orderBy('bestScore','desc'),orderBy('bestAt','asc'),limit(10)),s=>onData(s.docs.map(d=>({uid:d.id,...d.data()}))),onError)}
+export async function player(uid){const p=await getDoc(doc(db,'players',uid));return p.exists()?p.data():null}
+export async function position(p){if(!p?.bestScore)return null;const col=collection(db,'players');const [higher,tie]=await Promise.all([getCountFromServer(query(col,where('bestScore','>',p.bestScore))),getCountFromServer(query(col,where('bestScore','==',p.bestScore),where('bestAt','<',p.bestAt)))]);return higher.data().count+tie.data().count+1}
+export async function submitScore(uid,score,durationMs){await checkToken();const ref=doc(db,'players',uid);for(let n=0;n<3;n++){try{return await runTransaction(db,async t=>{const p=(await t.get(ref)).data();if(score<=p.bestScore)return false;t.update(ref,{bestScore:score,bestAt:serverTimestamp(),lastWriteAt:serverTimestamp(),lastDurationMs:durationMs});return true})}catch(e){if(e.code==='permission-denied'||n===2)throw e;await new Promise(r=>setTimeout(r,600*2**n))}}}

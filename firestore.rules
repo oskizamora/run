@@ -1,0 +1,53 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{db}/documents {
+  function owner(uid){return request.auth != null && request.auth.uid==uid;}
+  function admin(){return request.auth != null && request.auth.token.email_verified==true && exists(/databases/$(db)/documents/admins/$(request.auth.token.email));}
+  function open(){let c=get(/databases/$(db)/documents/config/contest).data;return request.time>=c.startAt && request.time<c.endAt;}
+  function validAlias(a){return a is string && a.size()>=3 && a.size()<=18 && a.matches('^[A-Za-z0-9áéíóúüñÁÉÍÓÚÜÑ _-]+$') && !a.lower().matches('.*(zensy|admin|mierda|puta|puto|carajo|pendejo|imb[eé]cil|idiota|fuck|shit).*');}
+  function aliasOwner(a,uid){return getAfter(/databases/$(db)/documents/aliases/$(a.lower())).data.uid==uid;}
+  function phoneOwner(p,uid){return getAfter(/databases/$(db)/documents/phones/$(p)).data.uid==uid;}
+  function contact(uid){return getAfter(/databases/$(db)/documents/contacts/$(uid)).data;}
+  function afterPlayer(uid){return getAfter(/databases/$(db)/documents/players/$(uid)).data;}
+  function validPhone(p){return p is string && p.matches('^([+]591[67][0-9]{7}|[+]1[2-9][0-9]{9})$');}
+  match /players/{uid}{
+   allow read: if true;
+   allow create: if owner(uid) && request.resource.data.keys().hasOnly(['alias','bestScore','bestAt','lastWriteAt','lastDurationMs'])
+    && validAlias(request.resource.data.alias) && aliasOwner(request.resource.data.alias,uid)
+    && phoneOwner(contact(uid).whatsapp,uid) && request.resource.data.bestScore==0 && request.resource.data.lastDurationMs==0
+    && request.resource.data.bestAt==request.time && request.resource.data.lastWriteAt==request.time;
+   allow update: if owner(uid) && (
+    (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['alias']) && validAlias(request.resource.data.alias) && aliasOwner(request.resource.data.alias,uid)
+     && (request.resource.data.alias.lower()==resource.data.alias.lower() || !existsAfter(/databases/$(db)/documents/aliases/$(resource.data.alias.lower()))))
+    || (open() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bestScore','bestAt','lastWriteAt','lastDurationMs'])
+     && request.time>=resource.data.lastWriteAt+duration.value(3,'s') && request.resource.data.lastWriteAt==request.time && request.resource.data.bestAt==request.time
+     && request.resource.data.lastDurationMs is int && request.resource.data.lastDurationMs>=3000 && request.resource.data.lastDurationMs<=3600000
+     && request.resource.data.bestScore is int && request.resource.data.bestScore>resource.data.bestScore
+     && request.resource.data.bestScore>0 && request.resource.data.bestScore*1000<=request.resource.data.lastDurationMs*115));
+  }
+  match /contacts/{uid}{
+   allow read: if admin();
+   allow create: if owner(uid) && request.resource.data.keys().hasOnly(['whatsapp','consentAt','marketingOptIn'])
+    && validPhone(request.resource.data.whatsapp) && phoneOwner(request.resource.data.whatsapp,uid)
+    && request.resource.data.consentAt==request.time && request.resource.data.marketingOptIn is bool && afterPlayer(uid).bestScore==0;
+  }
+  match /phones/{phone}{
+   allow read: if false;
+   allow create: if request.auth!=null && request.resource.data.keys().hasOnly(['uid']) && owner(request.resource.data.uid)
+    && validPhone(phone) && contact(request.auth.uid).whatsapp==phone;
+  }
+  match /aliases/{alias}{
+   allow read: if true;
+   allow create: if request.auth!=null && request.resource.data.keys().hasOnly(['uid']) && owner(request.resource.data.uid)
+    && afterPlayer(request.auth.uid).alias.lower()==alias && validAlias(afterPlayer(request.auth.uid).alias);
+   allow delete: if owner(resource.data.uid) && afterPlayer(resource.data.uid).alias.lower()!=alias;
+  }
+  match /config/contest{
+   allow read: if true;
+   allow create,update: if admin() && request.resource.data.startAt is timestamp && request.resource.data.endAt is timestamp && request.resource.data.startAt<request.resource.data.endAt;
+  }
+  match /admins/{email}{allow get: if request.auth!=null && request.auth.token.email_verified==true && request.auth.token.email==email && admin();}
+  match /reviews/{uid}{allow read,write: if admin();}
+  match /{document=**}{allow read,write: if false;}
+ }
+}

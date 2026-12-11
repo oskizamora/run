@@ -1,0 +1,1 @@
+import{mkdirSync,writeFileSync}from'node:fs';mkdirSync('dist/admin',{recursive:true});writeFileSync('dist/admin/index.html','<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=../admin.html"><a href="../admin.html">Administración</a>');

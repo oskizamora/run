@@ -1,0 +1,1 @@
+{"indexes":[{"collectionGroup":"players","queryScope":"COLLECTION","fields":[{"fieldPath":"bestScore","order":"DESCENDING"},{"fieldPath":"bestAt","order":"ASCENDING"}]},{"collectionGroup":"players","queryScope":"COLLECTION","fields":[{"fieldPath":"bestScore","order":"ASCENDING"},{"fieldPath":"bestAt","order":"ASCENDING"}]}],"fieldOverrides":[]}
